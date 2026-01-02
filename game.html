@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Clown College</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+      /* --- CLOWN THEME (UNCHANGED) --- */
+      :root {
+        --clown-red: #ff3b30;
+        --clown-yellow: #ffcc00;
+        --clown-blue: #007aff;
+        --bg-white: #ffffff;
+      }
+
+      body {
+        background: radial-gradient(circle, var(--bg-white) 10%, #f0f0f0 100%);
+        color: #000;
+        font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        overflow: hidden;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* Animations */
+      body.honk-mode { animation: rainbow-flash 0.5s infinite; }
+      @keyframes rainbow-flash {
+        0% { background: var(--clown-red); }
+        33% { background: var(--clown-yellow); }
+        66% { background: var(--clown-blue); }
+        100% { background: var(--clown-red); }
+      }
+
+      body.honk-mode .grid-container { animation: tumble-dryer 2s infinite linear; }
+      @keyframes tumble-dryer {
+        0% { transform: rotate(0deg) scale(1); }
+        25% { transform: rotate(10deg) scale(0.9); }
+        50% { transform: rotate(-20deg) scale(0.8); }
+        75% { transform: rotate(5deg) scale(1.1); }
+        100% { transform: rotate(0deg) scale(1); }
+      }
+
+      h1 {
+        font-size: 32px;
+        color: var(--clown-red);
+        text-shadow: 2px 2px 0px var(--clown-yellow);
+        margin: 0 0 10px 0;
+        z-index: 10;
+        letter-spacing: -1px;
+        text-transform: uppercase;
+      }
+
+      .subtitle {
+        font-size: 16px;
+        margin-bottom: 20px;
+        font-style: italic;
+        color: #555;
+        font-weight: bold;
+      }
+
+      .grid-container {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        grid-template-rows: repeat(4, 1fr);
+        gap: 10px;
+        width: 320px;
+        height: 320px;
+        max-width: 90vw;
+        max-height: 90vw;
+        background: rgba(0,0,0,0.05);
+        padding: 10px;
+        border-radius: 20px;
+        border: 2px dashed #ccc;
+        z-index: 5;
+        box-sizing: border-box;
+      }
+
+      .tile {
+        background: #fff;
+        border: 3px solid #000;
+        border-radius: 12px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 32px;
+        box-shadow: 4px 4px 0px #000;
+        transition: transform 0.1s;
+        width: 100%;
+        height: 100%; 
+        min-height: 40px;
+      }
+
+      .tile:active {
+        transform: translate(2px, 2px);
+        box-shadow: 2px 2px 0px #000;
+      }
+
+      .tile.safe {
+        background: var(--clown-blue);
+        color: white;
+        border-color: #000;
+      }
+
+      .tile.exploded {
+        background: var(--clown-red);
+        font-size: 50px;
+        z-index: 20;
+        animation: shake 0.3s infinite;
+      }
+
+      @keyframes shake {
+        0% { transform: translate(0, 0); }
+        25% { transform: translate(-5px, 0); }
+        50% { transform: translate(5px, 0); }
+        75% { transform: translate(-5px, 0); }
+        100% { transform: translate(0, 0); }
+      }
+
+      .status {
+        margin-top: 25px;
+        font-size: 16px;
+        font-weight: bold;
+        background: #fff;
+        padding: 8px 15px;
+        border: 2px solid #000;
+        border-radius: 10px;
+        z-index: 10;
+        box-shadow: 3px 3px 0px rgba(0,0,0,0.1);
+        text-align: center;
+        max-width: 80%;
+      }
+
+      .footer {
+        margin-top: 30px;
+        font-size: 12px;
+        color: #888;
+        font-weight: bold;
+        z-index: 10;
+      }
+
+      .footer a {
+        color: var(--clown-blue);
+        text-decoration: none;
+        border-bottom: 2px solid var(--clown-yellow);
+        transition: all 0.2s;
+      }
+      .footer a:hover { background-color: var(--clown-yellow); color: #000; }
+    </style>
+  </head>
+  <body>
+    <h1>🤡 CLOWN COLLEGE</h1>
+    <div class="subtitle">Prove you aren't a bozo.</div>
+
+    <div class="grid-container" id="gameGrid"></div>
+
+    <div class="status" id="statusText">Tap a square, genius.</div>
+
+    <div class="footer">
+      Powered by <a href="https://nexalab.us" target="_blank">nexalab.us</a>
+    </div>
+
+    <script>
+      // 1. TELEGRAM SETUP
+      const tg = window.Telegram.WebApp;
+      
+      // Expand viewport to maximum height immediately
+      tg.expand();
+
+      // Configure Main Button (Native Restart Button)
+      // Matches the Clown Red theme
+      tg.MainButton.setText("TRY AGAIN, BOZO");
+      tg.MainButton.textColor = "#FFFFFF";
+      tg.MainButton.color = "#FF3B30";
+      
+      // Handle the Native Button Click
+      tg.MainButton.onClick(() => {
+        resetGame();
+      });
+
+      // --- GAME LOGIC ---
+      const grid = document.getElementById("gameGrid");
+      const statusText = document.getElementById("statusText");
+
+      const mildInsults = [
+        "Wow, you clicked.", "Pure luck.", "My cat plays better.", 
+        "Mediocre.", "Boring.", "Still not impressed.", "Do you want a medal?"
+      ];
+
+      const brutalInsults = [
+        "HONK HONK! 🤡", "YOU DROPPED YOUR NOSE 🔴", 
+        "LITERAL CLOWN BEHAVIOR", "THE CIRCUS IS CALLING 🎪", "EMBARRASSING."
+      ];
+
+      const safeEmojis = ["🎪", "🍿", "🤹", "🎟️", "🎩", "🥁", "🚲"];
+      let bombIndex = -1;
+      let gameOver = false;
+
+      // Initialize the game
+      initGame();
+      
+      // Signal Telegram that the app is ready to be displayed
+      tg.ready();
+
+      function initGame() {
+        gameOver = false;
+        grid.innerHTML = "";
+        
+        // Reset Visuals
+        document.body.classList.remove("honk-mode");
+        statusText.innerText = "Don't mess this up.";
+        
+        // Hide the native button at start
+        tg.MainButton.hide();
+        
+        bombIndex = Math.floor(Math.random() * 16);
+
+        for (let i = 0; i < 16; i++) {
+          const tile = document.createElement("div");
+          tile.className = "tile";
+          tile.onclick = () => handleTap(i, tile);
+          grid.appendChild(tile);
+        }
+      }
+
+      function handleTap(index, tile) {
+        if (gameOver || tile.classList.contains("safe")) return;
+
+        if (index === bombIndex) {
+          triggerLoss(tile);
+        } else {
+          // SAFE CLICK
+          tile.classList.add("safe");
+          tile.innerText = safeEmojis[Math.floor(Math.random() * safeEmojis.length)];
+          statusText.innerText = mildInsults[Math.floor(Math.random() * mildInsults.length)];
+          
+          // NATIVE HAPTIC: Light tap for feedback
+          tg.HapticFeedback.impactOccurred("light");
+        }
+      }
+
+      function triggerLoss(tile) {
+        gameOver = true;
+        
+        // Visuals
+        tile.classList.add("exploded");
+        tile.innerText = "🤡"; 
+        statusText.innerText = brutalInsults[Math.floor(Math.random() * brutalInsults.length)];
+        document.body.classList.add("honk-mode");
+        
+        // NATIVE HAPTIC: Heavy error vibration
+        tg.HapticFeedback.notificationOccurred("error");
+
+        // SHOW NATIVE MAIN BUTTON (Sticky at bottom)
+        tg.MainButton.show();
+        
+        // NATIVE POPUP
+        tg.showPopup({
+          title: "HONK HONK!",
+          message: "You are officially a clown. Want to try again?",
+          buttons: [
+            {id: "retry", type: "destructive", text: "I admit it"},
+            {type: "cancel"} // Closes popup
+          ]
+        }, function(btnId) {
+          if (btnId === "retry") {
+            resetGame();
+          }
+        });
+      }
+
+      function resetGame() {
+        // NATIVE HAPTIC: Confirm selection
+        tg.HapticFeedback.selectionChanged();
+        initGame();
+      }
+    </script>
+  </body>
+</html>
